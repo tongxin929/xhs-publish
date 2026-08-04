@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>小红书填稿助手 API 配置</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main>
+    <h1>Notion API 配置</h1>
+    <p class="intro">扩展后台直接访问 Notion API，并读取数据库“图片”属性中的文件。</p>
+
+    <label for="token">Internal Integration Token</label>
+    <div class="secret-row">
+      <input id="token" type="password" autocomplete="off" placeholder="ntn_... 或 secret_...">
+      <button id="toggle-token" type="button">显示</button>
+    </div>
+    <p class="hint">Token 保存在本机 Chrome 扩展存储中，不会写入扩展文件或发送给小红书。</p>
+
+    <label for="database">Database 页面 ID 或链接</label>
+    <input id="database" type="text" autocomplete="off" placeholder="粘贴 Notion 数据库页面链接或32位ID">
+    <p class="hint">插件会自动发现该 Database 中的数据源，并列出表格里状态为“待填入”的所有内容。</p>
+
+    <p class="hint">图片请直接上传到 Notion 数据库的“图片”字段。扩展每次填稿时都会重新获取最新的临时下载地址。</p>
+
+    <div class="actions">
+      <button id="save" class="primary" type="button">保存配置</button>
+      <button id="test" type="button">测试 Notion 连接</button>
+    </div>
+    <p id="message" aria-live="polite"></p>
+
+    <section class="warning">
+      <strong>安全提醒</strong>
+      <p>浏览器扩展存储并非专业密钥保险库。仅在个人电脑使用，并限制该 Integration 只能访问“小红书内容队列”。如电脑多人共用，请继续使用本地桥接服务保管 Token。</p>
+    </section>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>

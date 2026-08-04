@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "小红书 Notion 填稿助手",
+  "version": "0.7.3",
+  "minimum_chrome_version": "116",
+  "description": "在侧边栏批量读取 Notion 图文，逐条填入小红书并暂存到草稿箱。",
+  "permissions": ["activeTab", "storage", "tabs", "sidePanel", "scripting"],
+  "host_permissions": [
+    "https://api.notion.com/*",
+    "https://*.amazonaws.com/*",
+    "https://*.notion-static.com/*",
+    "https://*.notionusercontent.com/*",
+    "https://file.notion.so/*",
+    "https://creator.xiaohongshu.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_page": "options.html",
+  "action": {
+    "default_title": "打开小红书填稿助手侧边栏"
+  },
+  "side_panel": {
+    "default_path": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://creator.xiaohongshu.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

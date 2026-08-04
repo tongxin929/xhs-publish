@@ -1,0 +1,26 @@
+# Personal credentials and local configuration
+.env
+.env.*
+!.env.example
+config.json
+*.local.json
+*.secret.json
+secrets/
+
+# Browser/local state
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Build and test output
+node_modules/
+dist/
+coverage/
+*.zip
+*.crx
+*.pem
+*.log
+
+# WorkBuddy project data
+.workbuddy/

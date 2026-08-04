@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>小红书填稿助手</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <div class="title-row">
+          <h1>小红书填稿助手</h1>
+          <span class="mode-badge">固定侧边栏</span>
+        </div>
+        <p id="bridge-status">正在连接 Notion…</p>
+      </div>
+      <div class="header-actions">
+        <button id="settings" type="button">API 配置</button>
+        <button id="refresh" type="button">刷新</button>
+      </div>
+    </header>
+    <section id="page-state" class="notice">正在检查当前页面…</section>
+    <section>
+      <div class="queue-heading">
+        <label>待填入内容</label>
+        <label class="select-all-label">
+          <input id="select-all" type="checkbox">
+          全选
+        </label>
+      </div>
+      <div id="drafts" class="draft-list" role="group" aria-label="Notion 待填入内容"></div>
+      <p id="selected-count" class="selected-count">已选择 0 条</p>
+    </section>
+    <section id="preview" class="preview" hidden>
+      <strong id="preview-title"></strong>
+      <p id="preview-meta"></p>
+    </section>
+    <section id="batch-progress" class="batch-progress" hidden>
+      <strong id="batch-title">批量任务</strong>
+      <p id="batch-meta"></p>
+      <div class="progress-track"><span id="progress-bar"></span></div>
+    </section>
+    <div class="panel-footer">
+      <button id="fill" class="primary" type="button" disabled>开始批量暂存</button>
+      <button id="stop" class="secondary" type="button" hidden>完成当前项后停止</button>
+      <p id="message" class="message" aria-live="polite"></p>
+      <p class="side-hint">按选择顺序逐条上传、填写并暂存到草稿箱。</p>
+    </div>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>
