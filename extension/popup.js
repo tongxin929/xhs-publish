@@ -1,19 +1,11 @@
-const EXPECTED_CONTENT_SCRIPT_VERSION = "0.8.0";
-const LOCAL_CHUNK_SIZE = 256 * 1024;
-const MAX_LOCAL_IMAGES = 18;
-const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const EXPECTED_CONTENT_SCRIPT_VERSION = "0.7.3";
 
 const elements = {
   bridgeStatus: document.querySelector("#bridge-status"),
   pageState: document.querySelector("#page-state"),
   drafts: document.querySelector("#drafts"),
   selectAll: document.querySelector("#select-all"),
-  selectAllLabel: document.querySelector("#select-all-label"),
   selectedCount: document.querySelector("#selected-count"),
-  localImagePanel: document.querySelector("#local-image-panel"),
-  localImages: document.querySelector("#local-images"),
-  localImageMeta: document.querySelector("#local-image-meta"),
-  modeInputs: [...document.querySelectorAll("input[name='image-source']")],
   preview: document.querySelector("#preview"),
   previewTitle: document.querySelector("#preview-title"),
   previewMeta: document.querySelector("#preview-meta"),
@@ -25,14 +17,11 @@ const elements = {
   settings: document.querySelector("#settings"),
   fill: document.querySelector("#fill"),
   stop: document.querySelector("#stop"),
-  message: document.querySelector("#message"),
-  workflowHint: document.querySelector("#workflow-hint")
+  message: document.querySelector("#message")
 };
 
 let drafts = [];
 let selectedIds = [];
-let localFiles = [];
-let imageSource = "local";
 let activeTab = null;
 let pageReady = false;
 let pageStage = "unknown";
@@ -85,19 +74,11 @@ function selectedDrafts() {
   return drafts.filter((draft) => selected.has(draft.id));
 }
 
-function updateSelectionUI(event = null) {
-  if (imageSource === "local" && event?.target?.matches("input[data-draft-id]") && event.target.checked) {
-    elements.drafts.querySelectorAll("input[data-draft-id]").forEach((input) => {
-      if (input !== event.target) input.checked = false;
-    });
-  }
-
+function updateSelectionUI() {
   selectedIds = drafts
     .filter((draft) => document.querySelector(`input[data-draft-id="${CSS.escape(draft.id)}"]`)?.checked)
     .map((draft) => draft.id);
-  elements.selectedCount.textContent = imageSource === "local"
-    ? `已选择 ${selectedIds.length} 条（本地图片模式限 1 条）`
-    : `已选择 ${selectedIds.length} 条`;
+  elements.selectedCount.textContent = `已选择 ${selectedIds.length} 条`;
   elements.selectAll.checked = drafts.length > 0 && selectedIds.length === drafts.length;
   elements.selectAll.indeterminate = selectedIds.length > 0 && selectedIds.length < drafts.length;
   renderPreview();
@@ -131,9 +112,7 @@ function renderDrafts() {
     const title = document.createElement("strong");
     title.textContent = draft.title || "无标题";
     const meta = document.createElement("small");
-    meta.textContent = imageSource === "local"
-      ? `${draft.status || "未设置"} · Notion 文案${draft.dataSourceName ? ` · ${draft.dataSourceName}` : ""}`
-      : `${draft.status || "未设置"} · ${draft.imageCount} 张图${draft.dataSourceName ? ` · ${draft.dataSourceName}` : ""}`;
+    meta.textContent = `${draft.status || "未设置"} · ${draft.imageCount} 张图${draft.dataSourceName ? ` · ${draft.dataSourceName}` : ""}`;
     info.append(title, meta);
     label.append(checkbox, info);
     elements.drafts.append(label);
@@ -152,7 +131,7 @@ function renderPreview() {
     ? selected[0].title || "无标题"
     : `已选择 ${selected.length} 条内容`;
   elements.previewMeta.textContent = selected.length === 1
-    ? `${(selected[0].tags || []).join(" / ") || "无话题"}${imageSource === "notion" ? ` · ${selected[0].imageCount} 张 Notion 图片` : ""}`
+    ? `${selected[0].imageCount} 张图 · ${(selected[0].tags || []).join(" / ") || "无话题"}`
     : selected.map((draft, index) => `${index + 1}. ${draft.title || "无标题"}`).join("\n");
 }
 
@@ -160,7 +139,6 @@ function phaseLabel(phase) {
   const labels = {
     "waiting-upload": "等待图片上传页",
     claiming: "读取 Notion 内容",
-    "receiving-local": "传输本地图片",
     uploading: "上传图片",
     "waiting-editor": "等待文字编辑页",
     filling: "填写标题和正文",
@@ -178,8 +156,6 @@ function renderBatch(batch) {
   elements.stop.hidden = !active;
   elements.refresh.disabled = active;
   elements.selectAll.disabled = active;
-  elements.localImages.disabled = active;
-  elements.modeInputs.forEach((input) => { input.disabled = active; });
   elements.drafts.querySelectorAll("input[type='checkbox']").forEach((input) => {
     input.disabled = active;
   });
@@ -192,69 +168,23 @@ function renderBatch(batch) {
   const total = batch.total || 0;
   const done = (batch.completed || 0) + (batch.failed || 0);
   const percent = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
-  elements.batchTitle.textContent = active ? `正在处理 ${Math.min(done + 1, total)}/${total}` : "任务结果";
+  elements.batchTitle.textContent = active ? `正在处理 ${Math.min(done + 1, total)}/${total}` : "批量任务结果";
   elements.batchMeta.textContent = `${phaseLabel(batch.phase)}${batch.currentTitle ? `：${batch.currentTitle}` : ""} · 成功 ${batch.completed || 0} · 失败 ${batch.failed || 0}`;
   elements.progressBar.style.width = `${percent}%`;
 
   if (batch.lastError) setMessage(batch.lastError, "error");
   if (!active && batch.phase === "completed") {
-    setMessage(`处理完成：成功 ${batch.completed || 0} 条，失败 ${batch.failed || 0} 条。`, batch.failed ? "error" : "success");
-    if (batch.imageSource === "local") clearLocalFiles();
+    setMessage(`批量处理完成：成功 ${batch.completed || 0} 条，失败 ${batch.failed || 0} 条。`, batch.failed ? "error" : "success");
   }
-  updateActions();
-}
-
-function formatBytes(bytes) {
-  if (!bytes) return "0 MB";
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
-function clearLocalFiles() {
-  localFiles = [];
-  elements.localImages.value = "";
-  elements.localImageMeta.textContent = "尚未选择图片";
-  updateActions();
-}
-
-function readLocalFiles() {
-  const files = [...(elements.localImages.files || [])];
-  const invalid = files.find((file) => !ALLOWED_IMAGE_TYPES.has(file.type));
-  if (invalid) throw new Error(`不支持图片格式：${invalid.name}，仅支持 JPG、PNG、WEBP`);
-  if (files.length > MAX_LOCAL_IMAGES) throw new Error(`本地图片最多选择 ${MAX_LOCAL_IMAGES} 张`);
-  localFiles = files;
-  const totalSize = localFiles.reduce((sum, file) => sum + file.size, 0);
-  elements.localImageMeta.textContent = localFiles.length
-    ? `已选择 ${localFiles.length} 张 · ${formatBytes(totalSize)}`
-    : "尚未选择图片";
   updateActions();
 }
 
 function updateActions() {
   const active = Boolean(activeBatch?.active);
-  if (imageSource === "local") {
-    elements.fill.disabled = active
-      || !pageReady
-      || pageStage !== "upload"
-      || selectedIds.length !== 1
-      || localFiles.length === 0;
-    elements.fill.textContent = "上传本地图片并填入文案";
-  } else {
-    elements.fill.disabled = active || !pageReady || pageStage !== "upload" || selectedIds.length === 0;
-    elements.fill.textContent = selectedIds.length > 1
-      ? `开始批量暂存（${selectedIds.length}条）`
-      : "上传 Notion 图片并暂存";
-  }
-}
-
-function applyModeUI() {
-  imageSource = elements.modeInputs.find((input) => input.checked)?.value || "local";
-  elements.localImagePanel.hidden = imageSource !== "local";
-  elements.selectAllLabel.hidden = imageSource === "local";
-  elements.workflowHint.textContent = imageSource === "local"
-    ? "先选本地图片和一条 Notion 文案，再上传并自动填写、暂存。"
-    : "按选择顺序使用 Notion 图片逐条上传、填写并暂存。";
-  selectedIds = selectedIds.slice(0, imageSource === "local" ? 1 : selectedIds.length);
-  updateActions();
+  elements.fill.disabled = active || !pageReady || pageStage !== "upload" || selectedIds.length === 0;
+  elements.fill.textContent = selectedIds.length > 1
+    ? `开始批量暂存（${selectedIds.length}条）`
+    : "上传并暂存到草稿箱";
 }
 
 async function inspectCurrentPage() {
@@ -286,7 +216,7 @@ async function inspectCurrentPage() {
   pageReady = true;
   pageStage = state.stage;
   const batchText = state.batch?.active
-    ? `；任务 ${state.batch.currentIndex + 1}/${state.batch.total}`
+    ? `；批量任务 ${state.batch.currentIndex + 1}/${state.batch.total}`
     : "";
   elements.pageState.textContent = `${state.label}已就绪${state.account ? `，当前账号：${state.account}` : ""}${batchText}`;
   elements.pageState.className = "notice ok";
@@ -313,31 +243,27 @@ async function loadNotionQueue(preserveSelection = true) {
 
   elements.bridgeStatus.className = "";
   elements.bridgeStatus.textContent = `Notion 已连接：${diagnostic.title}，正在读取队列…`;
-  const result = await callBackground({
-    type: "NOTION_LIST",
-    includeWithoutImages: imageSource === "local"
-  });
+  const result = await callBackground({ type: "NOTION_LIST" });
   drafts = result.items || [];
   selectedIds = oldSelection.filter((id) => drafts.some((draft) => draft.id === id));
-  if (imageSource === "local") selectedIds = selectedIds.slice(0, 1);
-  elements.bridgeStatus.textContent = imageSource === "local"
-    ? `Notion 已连接 · 表格共 ${result.allCount || 0} 条 · 可选文案 ${drafts.length} 条`
-    : `Notion 已连接 · 表格共 ${result.allCount || 0} 条 · 有图可处理 ${drafts.length} 条`;
+  elements.bridgeStatus.textContent = `Notion 已连接 · 表格共 ${result.allCount || 0} 条 · 有图可处理 ${drafts.length} 条`;
   renderDrafts();
-  if (imageSource === "notion" && result.withoutImages > 0) {
-    setMessage(`已隐藏 ${result.withoutImages} 条没有 Notion 图片的内容。`, "");
+  if (result.withoutImages > 0) {
+    setMessage(`已隐藏 ${result.withoutImages} 条没有图片的内容。图文任务必须在 Notion“图片”字段中至少有 1 张图片。`, "");
   }
   if (!drafts.length && result.allCount > 0) {
     const statusText = Object.entries(result.statusCounts || {})
       .map(([status, count]) => `${status} ${count}`)
       .join("，");
-    setMessage(`当前没有可处理内容。状态统计：${statusText}。`, "error");
+    const imageText = result.withoutImages > 0 ? `；其中 ${result.withoutImages} 条候选没有图片` : "";
+    setMessage(`当前没有可处理的图文内容。状态统计：${statusText}${imageText}。`, "error");
   }
 }
 
 async function refresh() {
   setMessage("");
   elements.fill.disabled = true;
+
   try {
     await inspectCurrentPage();
   } catch (error) {
@@ -357,81 +283,6 @@ async function refresh() {
     selectedIds = [];
     renderDrafts();
   }
-}
-
-function fileToBase64(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || "").split(",")[1] || "");
-    reader.onerror = () => reject(new Error(`读取本地图片失败：${file.name}`));
-    reader.readAsDataURL(file);
-  });
-}
-
-async function transferLocalFiles(draftId, files) {
-  let transferred = 0;
-  const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
-  for (let fileIndex = 0; fileIndex < files.length; fileIndex += 1) {
-    const base64 = await fileToBase64(files[fileIndex]);
-    const totalChunks = Math.ceil(base64.length / LOCAL_CHUNK_SIZE);
-    for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex += 1) {
-      const chunk = base64.slice(chunkIndex * LOCAL_CHUNK_SIZE, (chunkIndex + 1) * LOCAL_CHUNK_SIZE);
-      const response = await sendToTab({
-        type: "LOCAL_IMAGE_CHUNK",
-        draftId,
-        fileIndex,
-        chunkIndex,
-        chunk
-      });
-      if (!response?.ok) throw new Error(response?.error || "本地图片分块传输失败");
-    }
-    transferred += files[fileIndex].size;
-    setMessage(`正在传输本地图片 ${fileIndex + 1}/${files.length} · ${formatBytes(transferred)}/${formatBytes(totalBytes)}`);
-  }
-}
-
-async function startLocalWorkflow() {
-  if (selectedIds.length !== 1) throw new Error("本地图片模式请选择一条 Notion 文案");
-  if (!localFiles.length) throw new Error("请先选择本地图片");
-  const draftId = selectedIds[0];
-  const files = [...localFiles];
-  let claimed = false;
-  try {
-    setMessage("正在领取 Notion 文案…");
-    const draft = await callBackground({ type: "NOTION_CLAIM", id: draftId });
-    claimed = true;
-    const start = await sendToTab({
-      type: "START_LOCAL_DRAFT",
-      draft,
-      files: files.map((file) => ({ name: file.name, type: file.type, size: file.size }))
-    });
-    if (!start?.ok) throw new Error(start?.error || "本地上传任务启动失败");
-    renderBatch(start.batch);
-    await transferLocalFiles(draftId, files);
-    const committed = await sendToTab({ type: "COMMIT_LOCAL_IMAGES", draftId });
-    if (!committed?.ok) throw new Error(committed?.error || "本地图片上传失败");
-    renderBatch(committed.batch);
-    setMessage(`已提交 ${committed.imageCount} 张本地图片；进入文案页后将自动填入 Notion 内容并暂存。`, "success");
-  } catch (error) {
-    await sendToTab({ type: "STOP_BATCH" }).catch(() => {});
-    if (claimed) {
-      await callBackground({
-        type: "NOTION_UPDATE_STATUS",
-        id: draftId,
-        status: "失败",
-        error: error.message
-      }).catch(() => {});
-    }
-    throw error;
-  }
-}
-
-async function startNotionBatch() {
-  if (!selectedIds.length) throw new Error("请至少选择一条 Notion 图文内容");
-  const response = await sendToTab({ type: "START_BATCH", ids: selectedIds });
-  if (!response.ok) throw new Error(response.error || "批量任务启动失败");
-  renderBatch(response.batch);
-  setMessage("Notion 图片批量任务已启动，请保持小红书页面打开。", "success");
 }
 
 async function pollBatch() {
@@ -456,27 +307,16 @@ elements.selectAll.addEventListener("change", () => {
   });
   updateSelectionUI();
 });
-elements.localImages.addEventListener("change", () => {
-  try {
-    readLocalFiles();
-    setMessage("");
-  } catch (error) {
-    clearLocalFiles();
-    setMessage(error.message, "error");
-  }
-});
-elements.modeInputs.forEach((input) => input.addEventListener("change", async () => {
-  applyModeUI();
-  selectedIds = [];
-  setMessage("");
-  await loadNotionQueue(false).catch((error) => setMessage(error.message, "error"));
-}));
 elements.refresh.addEventListener("click", refresh);
 elements.fill.addEventListener("click", async () => {
+  if (!selectedIds.length) return;
   elements.fill.disabled = true;
+  setMessage(`正在启动 ${selectedIds.length} 条批量任务…`);
   try {
-    if (imageSource === "local") await startLocalWorkflow();
-    else await startNotionBatch();
+    const response = await sendToTab({ type: "START_BATCH", ids: selectedIds });
+    if (!response.ok) throw new Error(response.error || "批量任务启动失败");
+    renderBatch(response.batch);
+    setMessage("批量任务已启动，请保持小红书页面打开。", "success");
   } catch (error) {
     setMessage(error.message, "error");
     updateActions();
@@ -493,7 +333,6 @@ elements.stop.addEventListener("click", async () => {
   }
 });
 
-applyModeUI();
 refresh();
 refreshTimer = setInterval(pollBatch, 1500);
 window.addEventListener("unload", () => clearInterval(refreshTimer));

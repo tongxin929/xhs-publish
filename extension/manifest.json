@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "小红书 Notion 填稿助手",
-  "version": "0.8.0",
+  "version": "0.7.3",
   "minimum_chrome_version": "116",
-  "description": "从电脑上传本地图片，并在小红书文案页自动填入 Notion 内容；同时保留 Notion 图片批量模式。",
+  "description": "在侧边栏批量读取 Notion 图文，逐条填入小红书并暂存到草稿箱。",
   "permissions": ["activeTab", "storage", "tabs", "sidePanel", "scripting"],
   "host_permissions": [
     "https://api.notion.com/*",

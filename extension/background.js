@@ -144,7 +144,7 @@ async function queryAllPages(dataSourceId) {
   return results;
 }
 
-async function listDrafts(includeWithoutImages = false) {
+async function listDrafts() {
   const database = await getDatabaseInfo();
   const settled = await Promise.allSettled(
     database.dataSources.map(async (source) => {
@@ -167,9 +167,8 @@ async function listDrafts(includeWithoutImages = false) {
 
   const allowedStatuses = new Set(["", "草稿", "待填入", "失败"]);
   const statusCandidates = allItems.filter((item) => allowedStatuses.has(item.status));
-  const withImages = statusCandidates.filter((item) => item.imageCount > 0);
-  const items = includeWithoutImages ? statusCandidates : withImages;
-  const withoutImages = statusCandidates.length - withImages.length;
+  const items = statusCandidates.filter((item) => item.imageCount > 0);
+  const withoutImages = statusCandidates.length - items.length;
   const statusCounts = allItems.reduce((counts, item) => {
     const status = item.status || "未设置";
     counts[status] = (counts[status] || 0) + 1;
@@ -280,7 +279,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return { configured: true, connected: true, ...connection };
       }
       case "NOTION_LIST":
-        return listDrafts(Boolean(message.includeWithoutImages));
+        return listDrafts();
       case "NOTION_GET":
         return getDraft(message.id);
       case "NOTION_CLAIM":
