@@ -7,12 +7,14 @@
 - 用户主动填写的 Notion Internal Integration Token；
 - 用户指定的 Notion Database 页面 ID/链接；
 - Database 中的标题、正文、话题、状态和图片；
+- 用户通过文件选择器主动选择的本地图片；
 - 批量任务当前索引、成功/失败结果和恢复状态；
 - 当前小红书创作者页面中的图文表单元素。
 
 ## 数据存储
 
-- Token、Database 配置和批量状态保存在浏览器扩展的 `chrome.storage.local`。
+- Token、Database 配置和任务状态保存在浏览器扩展的 `chrome.storage.local`。
+- 本地图片只在用户点击开始后按分块传给当前小红书页面，不写入 Notion，也不持久化到扩展存储。
 - 项目不包含远程中转服务器。
 - 项目不会把 Token 写入扩展文件或 GitHub 仓库。
 
@@ -32,7 +34,7 @@
 - 小红书 Cookie；
 - 浏览器密码库；
 - 其他网站内容；
-- 本机任意文件目录。
+- 未经用户通过文件选择器明确选择的本机文件或目录。
 
 ## 用户责任
 

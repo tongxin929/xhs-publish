@@ -1,10 +1,10 @@
 {
   "name": "xhs-notion-browser-publisher",
-  "version": "0.7.3",
+  "version": "0.8.0",
   "private": true,
-  "description": "Chrome/Edge Side Panel extension that reads Notion drafts and saves them sequentially to Xiaohongshu drafts.",
+  "description": "Chrome/Edge Side Panel extension that uploads local images, fills Notion copy, and saves Xiaohongshu drafts.",
   "scripts": {
-    "test": "node tests/batch-flow.cjs",
+    "test": "node tests/batch-flow.cjs && node tests/local-upload-flow.cjs",
     "validate": "node scripts/validate.mjs",
     "check": "npm run validate && npm test"
   },

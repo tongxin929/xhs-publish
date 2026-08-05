@@ -22,10 +22,26 @@
       </div>
     </header>
     <section id="page-state" class="notice">正在检查当前页面…</section>
+    <section class="mode-panel">
+      <strong>图片来源</strong>
+      <label class="mode-option">
+        <input type="radio" name="image-source" value="local" checked>
+        <span><b>本地图片</b><small>选择一条 Notion 文案并从电脑上传图片</small></span>
+      </label>
+      <label class="mode-option">
+        <input type="radio" name="image-source" value="notion">
+        <span><b>Notion 图片</b><small>使用 Notion 图片字段，可批量顺序暂存</small></span>
+      </label>
+    </section>
+    <section id="local-image-panel">
+      <label for="local-images">本地图片</label>
+      <input id="local-images" class="file-picker" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+      <p id="local-image-meta" class="selected-count">尚未选择图片</p>
+    </section>
     <section>
       <div class="queue-heading">
         <label>待填入内容</label>
-        <label class="select-all-label">
+        <label id="select-all-label" class="select-all-label" hidden>
           <input id="select-all" type="checkbox">
           全选
         </label>
@@ -43,10 +59,10 @@
       <div class="progress-track"><span id="progress-bar"></span></div>
     </section>
     <div class="panel-footer">
-      <button id="fill" class="primary" type="button" disabled>开始批量暂存</button>
+      <button id="fill" class="primary" type="button" disabled>上传本地图片并填入文案</button>
       <button id="stop" class="secondary" type="button" hidden>完成当前项后停止</button>
       <p id="message" class="message" aria-live="polite"></p>
-      <p class="side-hint">按选择顺序逐条上传、填写并暂存到草稿箱。</p>
+      <p id="workflow-hint" class="side-hint">先选本地图片和一条 Notion 文案，再上传并自动填写。</p>
     </div>
   </main>
   <script src="popup.js"></script>

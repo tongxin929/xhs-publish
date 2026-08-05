@@ -5,7 +5,7 @@ globalThis.__XHS_NOTION_FILLER_CONTENT_LOADED__ = true;
 
 const BATCH_KEY = "xhsBatchState";
 const LEGACY_PENDING_KEY = "xhsPendingDraft";
-const CONTENT_SCRIPT_VERSION = "0.7.3";
+const CONTENT_SCRIPT_VERSION = "0.8.0";
 const SAVE_BUTTON_TEXT = "暂存离开";
 
 const SELECTORS = {
@@ -37,6 +37,7 @@ const SELECTORS = {
 
 let batchPromise = null;
 let processTimer = null;
+let localUploadSession = null;
 
 function wait(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -220,15 +221,89 @@ async function fileFromAsset(asset, index) {
   );
 }
 
-async function uploadImages(input, assets) {
-  if (!assets?.length) throw new Error("内容中没有可用图片");
-  const files = await Promise.all(assets.map(fileFromAsset));
+function uploadFileObjects(input, files) {
+  if (!files?.length) throw new Error("没有可上传的本地图片");
   const transfer = new DataTransfer();
   files.forEach((file) => transfer.items.add(file));
   input.files = transfer.files;
   input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
   input.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
   return files.length;
+}
+
+async function uploadImages(input, assets) {
+  if (!assets?.length) throw new Error("Notion 内容中没有可用图片");
+  const files = await Promise.all(assets.map(fileFromAsset));
+  return uploadFileObjects(input, files);
+}
+
+async function startLocalDraft(draft, fileMetadata) {
+  if (!draft?.id) throw new Error("缺少 Notion 内容");
+  if (inspectPage().stage !== "upload") throw new Error("请先进入小红书图片上传页");
+  const existing = await getBatch();
+  if (existing?.active) throw new Error("已有任务正在执行");
+  if (!Array.isArray(fileMetadata) || !fileMetadata.length) throw new Error("请至少选择一张本地图片");
+
+  localUploadSession = {
+    draftId: draft.id,
+    files: fileMetadata.map((file) => ({
+      name: file.name,
+      type: file.type || "image/jpeg",
+      size: file.size || 0,
+      chunks: []
+    }))
+  };
+
+  const batch = await setBatch({
+    active: true,
+    ids: [draft.id],
+    currentIndex: 0,
+    currentDraft: draft,
+    imageSource: "local",
+    phase: "receiving-local",
+    completed: [],
+    failed: [],
+    stopRequested: false,
+    lastError: "",
+    startedAt: Date.now()
+  });
+  return batchSummary(batch);
+}
+
+function receiveLocalImageChunk(draftId, fileIndex, chunkIndex, chunk) {
+  if (!localUploadSession || localUploadSession.draftId !== draftId) {
+    throw new Error("本地图片传输会话不存在，请重新选择图片");
+  }
+  const file = localUploadSession.files[fileIndex];
+  if (!file) throw new Error(`本地图片序号无效：${fileIndex}`);
+  file.chunks[chunkIndex] = String(chunk || "");
+  return { received: true };
+}
+
+async function commitLocalImages(draftId) {
+  if (!localUploadSession || localUploadSession.draftId !== draftId) {
+    throw new Error("本地图片传输会话已失效，请重新操作");
+  }
+  const batch = await getBatch();
+  if (!batch?.active || batch.currentDraft?.id !== draftId) {
+    throw new Error("当前 Notion 任务与本地图片不匹配");
+  }
+  if (inspectPage().stage !== "upload") throw new Error("当前已不在图片上传页");
+
+  const files = localUploadSession.files.map((item, index) => {
+    const base64 = item.chunks.join("");
+    if (!base64) throw new Error(`图片“${item.name || index + 1}”没有接收到内容`);
+    const blob = base64ToBlob(base64, item.type);
+    return new File([blob], item.name || `local-image-${index + 1}.jpg`, { type: item.type });
+  });
+  const upload = firstElement(SELECTORS.upload, false);
+  const imageCount = uploadFileObjects(upload, files);
+  localUploadSession = null;
+  batch.phase = "waiting-editor";
+  batch.imageCount = imageCount;
+  await setBatch(batch);
+  scheduleProcess();
+  return { imageCount, batch: batchSummary(batch) };
 }
 
 async function updateDraftStatus(draftId, status, error = "") {
@@ -259,6 +334,7 @@ function batchSummary(batch) {
     total: batch.ids?.length || 0,
     currentIndex: batch.currentIndex || 0,
     currentTitle: batch.currentDraft?.title || "",
+    imageSource: batch.imageSource || "notion",
     completed: batch.completed?.length || 0,
     failed: batch.failed?.length || 0,
     stopRequested: Boolean(batch.stopRequested),
@@ -450,7 +526,8 @@ async function requestStop() {
   const batch = await getBatch();
   if (!batch?.active) return batchSummary(batch);
   batch.stopRequested = true;
-  if (!batch.currentDraft) {
+  if (!batch.currentDraft || batch.phase === "receiving-local") {
+    localUploadSession = null;
     batch.active = false;
     batch.phase = "stopped";
   }
@@ -480,6 +557,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         batch: batchSummary(batch)
       }))
       .catch((error) => sendResponse({ ready: false, stage: "unknown", missing: [], error: error.message }));
+    return true;
+  }
+  if (message.type === "START_LOCAL_DRAFT") {
+    startLocalDraft(message.draft, message.files)
+      .then((batch) => sendResponse({ ok: true, batch }))
+      .catch((error) => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+  if (message.type === "LOCAL_IMAGE_CHUNK") {
+    Promise.resolve()
+      .then(() => receiveLocalImageChunk(message.draftId, message.fileIndex, message.chunkIndex, message.chunk))
+      .then((result) => sendResponse({ ok: true, ...result }))
+      .catch((error) => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+  if (message.type === "COMMIT_LOCAL_IMAGES") {
+    commitLocalImages(message.draftId)
+      .then((result) => sendResponse({ ok: true, ...result }))
+      .catch((error) => sendResponse({ ok: false, error: error.message }));
     return true;
   }
   if (message.type === "START_BATCH") {
